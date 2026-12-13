@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نظام نقطة البيع</title>
+<meta name="claude:search" content="نسخة تجريبية من نظام نقطة بيع. تسجّل دخول وتضيف منتجات للسلة وتتمّ البيع فتظهر الفاتورة مع الضريبة، ويتحدّث المخزون.">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8eeec;--card:#fff;--ink:#13302b;--mute:#566e68;--accent:#0b7a63;--on:#fff;--err:#b3261e;--line:#c9d6d2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1c19;--card:#172a26;--ink:#e4f0ec;--mute:#9bb5ae;--accent:#46c7a8;--on:#06201a;--err:#ff9a91;--line:#2d4640}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1c19;--card:#172a26;--ink:#e4f0ec;--mute:#9bb5ae;--accent:#46c7a8;--on:#06201a;--err:#ff9a91;--line:#2d4640}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,sans-serif}
+main{max-width:860px;margin:auto;padding:20px}
+h1{font-size:1.5rem;margin:0 0 12px}h2{font-size:1.1rem;margin:0 0 8px}
+[hidden]{display:none!important}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+input,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:8px 14px;background:var(--card);color:var(--ink)}
+input{width:100%;margin-bottom:10px}
+button{cursor:pointer}button.main{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700}
+small{color:var(--mute)}
+#msg{min-height:1.6em;color:var(--accent);font-weight:700}#msg.err{color:var(--err)}
+#receipt{direction:ltr;background:#fffef8;color:#222;font:13px/1.7 monospace;white-space:pre;overflow-x:auto;padding:18px;border-bottom:4px dashed #999}
+</style>
+</head>
+<body>
+<main>
+<h1>نظام نقطة البيع</h1>
+<div id="msg" role="status"></div>
+<div id="login" class="box">
+<input id="u" aria-label="اسم المستخدم" placeholder="اسم المستخدم" value="cashier1" dir="ltr">
+<input id="p" type="password" aria-label="كلمة المرور" placeholder="كلمة المرور" value="pos123" dir="ltr">
+<button class="main" id="in">تسجيل الدخول</button>
+<p><small>حساب المدير للتجربة: manager1 / admin123</small></p>
+</div>
+<div id="app" hidden>
+<p><span id="who"></span> <button id="out">تسجيل الخروج</button></p>
+<div class="cols">
+<section class="box"><h2>المنتجات</h2><div id="prods"></div></section>
+<section class="box"><h2>السلة</h2><div id="cart"></div><p id="totals"></p><button class="main" id="pay">إتمام البيع</button></section>
+</div>
+<div id="receipt" hidden></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const users={cashier1:['pos123','Cashier'],manager1:['admin123','Store Manager']};
+const items=[['6291001','Wireless Mouse',2500,15],['6291002','Mechanical Keyboard',4500,10],['6291003','USB-C Hub',3000,8]].map(([code,name,price,stock])=>({code,name,price,stock}));
+let user=null,cart={};
+const money=c=>'$'+(c/100).toFixed(2);
+const say=(t,err)=>{$('msg').textContent=t;$('msg').className=err?'err':''};
+const sums=()=>{const sub=items.reduce((s,i)=>s+i.price*(cart[i.code]||0),0),tax=Math.round(sub*15/100);return{sub,tax,total:sub+tax}};
+function draw(){
+$('prods').innerHTML=items.map(i=>`<div class="row"><div><bdi>${i.name}</bdi><br><small>${money(i.price)}، المتوفر: ${i.stock-(cart[i.code]||0)}</small></div><button data-add="${i.code}">أضف</button></div>`).join('');
+const inCart=items.filter(i=>cart[i.code]);
+$('cart').innerHTML=inCart.map(i=>`<div class="row"><bdi>${i.name} × ${cart[i.code]}</bdi><button data-del="${i.code}">إنقاص</button></div>`).join('')||'<small>السلة فارغة، أضف منتجاً.</small>';
+const s=sums();
+$('totals').innerHTML=`المجموع: <bdi>${money(s.sub)}</bdi><br>الضريبة 15%: <bdi>${money(s.tax)}</bdi><br><b>الإجمالي: <bdi>${money(s.total)}</bdi></b>`;
+}
+$('in').onclick=()=>{
+const n=$('u').value.trim(),a=Object.hasOwn(users,n)?users[n]:null;
+if(!a||a[0]!==$('p').value)return say('اسم المستخدم أو كلمة المرور غير صحيحة.',true);
+user=n;$('who').textContent=`أهلاً ${n} (${a[1]})`;$('login').hidden=true;$('app').hidden=false;say('');draw()};
+$('out').onclick=()=>{user=null;cart={};$('app').hidden=true;$('receipt').hidden=true;$('login').hidden=false;say('')};
+$('app').addEventListener('click',e=>{
+const {add,del}=e.target.dataset;
+if(add){const i=items.find(x=>x.code===add);
+if((cart[add]||0)>=i.stock)return say(`لا يوجد مخزون كافٍ من ${i.name}.`,true);
+cart[add]=(cart[add]||0)+1;say(`تمت إضافة ${i.name}.`);draw()}
+if(del){if(!--cart[del])delete cart[del];say('');draw()}});
+$('pay').onclick=()=>{
+const inCart=items.filter(i=>cart[i.code]);
+if(!inCart.length)return say('السلة فارغة.',true);
+const s=sums(),line='-'.repeat(38),id='TX-'+Math.random().toString(16).slice(2,10).toUpperCase();
+$('receipt').textContent=['ISLAMIC UNIVERSITY POS',`Receipt ID : ${id}`,`Date/Time  : ${new Date().toLocaleString('en-GB')}`,`Cashier    : ${user}`,line,
+...inCart.map(i=>`${i.name.padEnd(20)} x${cart[i.code]}  ${money(i.price*cart[i.code])}`),line,
+`Subtotal   : ${money(s.sub)}`,`VAT (15%)  : ${money(s.tax)}`,`TOTAL      : ${money(s.total)}`].join('\n');
+inCart.forEach(i=>i.stock-=cart[i.code]);cart={};$('receipt').hidden=false;say('تم البيع، والفاتورة بالأسفل.');draw()};
+</script>
+</body>
+</html>
